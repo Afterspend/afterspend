@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, Check, ChevronDown, CircleHelp, Clock3, Coffee, Film, Home, LayoutDashboard, Menu, Plus, Search, Settings2, ShoppingBag, Sparkles, TrainFront, Utensils, Wallet, X } from "lucide-react";
 
-type Category = "Food" | "Transport" | "Shopping" | "Bills" | "Entertainment";
+type Category = "Food" | "Transport" | "Shopping" | "Bills" | "Entertainment" | "Uncategorized";
 type Tx = { id: string; merchant: string; amount: number; time: string; category: Category; confidence: "High" | "Medium" | "Low"; accepted: boolean; source: string };
 type Rule = { keyword: string; category: Category; learned: boolean };
-const categories: Category[] = ["Food", "Transport", "Shopping", "Bills", "Entertainment"];
-const colors: Record<Category, string> = { Food: "#e58a26", Transport: "#347d76", Shopping: "#8a73bd", Bills: "#4e86b5", Entertainment: "#dc7183" };
-const icons = { Food: Utensils, Transport: TrainFront, Shopping: ShoppingBag, Bills: Home, Entertainment: Film };
+const categories: Category[] = ["Food", "Transport", "Shopping", "Bills", "Entertainment", "Uncategorized"];
+const colors: Record<Category, string> = { Food: "#e58a26", Transport: "#347d76", Shopping: "#8a73bd", Bills: "#4e86b5", Entertainment: "#dc7183", Uncategorized: "#9aa59f" };
+const icons = { Food: Utensils, Transport: TrainFront, Shopping: ShoppingBag, Bills: Home, Entertainment: Film, Uncategorized: CircleHelp };
 const baseRules: Rule[] = [
   { keyword: "swiggy instamart", category: "Shopping", learned: false }, { keyword: "zepto / blinkit / bigbasket", category: "Shopping", learned: false },
   { keyword: "swiggy / zomato / cafe / restaurant", category: "Food", learned: false }, { keyword: "uber / ola / rapido / metro", category: "Transport", learned: false },
@@ -24,15 +24,17 @@ const sample: [string, number, Category, string][] = [
 const fmt = (n: number) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(n);
 function categorize(name: string, rules: Rule[]): { category: Category; confidence: Tx["confidence"] } {
   const s = name.toLowerCase();
+  const transportWords = ["indian railways", "railway", "railways", "irctc", "train", "bus", "flight", "indigo", "air india", "ola", "uber", "rapido", "metro"];
+  if (transportWords.some(word => s.includes(word))) return { category: "Transport", confidence: "High" };
   const learned = rules.filter(r => r.learned).sort((a, b) => b.keyword.length - a.keyword.length).find(r => s.includes(r.keyword.toLowerCase()));
   if (learned) return { category: learned.category, confidence: "High" };
   if (s.includes("instamart") || s.includes("zepto") || s.includes("blinkit") || s.includes("bigbasket")) return { category: "Shopping", confidence: "High" };
-  const tests: [Category, string[]][] = [["Food", ["swiggy", "zomato", "restaurant", "cafe", "coffee", "dine", "pizza", "food"]], ["Transport", ["uber", "ola", "rapido", "metro", "ride", "cab", "auto", "fuel"]], ["Bills", ["bescom", "electric", "broadband", "water", "jio", "airtel", "recharge", "gas"]], ["Entertainment", ["netflix", "pvr", "bookmyshow", "cinema", "spotify", "movie"]], ["Shopping", ["amazon", "myntra", "flipkart", "store", "mart", "fashion"]]];
+  const tests: [Category, string[]][] = [["Food", ["swiggy", "zomato", "restaurant", "cafe", "coffee", "dine", "pizza", "food"]], ["Transport", ["ride", "cab", "auto", "fuel"]], ["Bills", ["bescom", "electric", "broadband", "water", "jio", "airtel", "recharge", "gas"]], ["Entertainment", ["netflix", "pvr", "bookmyshow", "cinema", "spotify", "movie"]], ["Shopping", ["amazon", "myntra", "flipkart", "store", "mart", "fashion"]]];
   const match = tests.find(([, words]) => words.some(w => s.includes(w)));
-  return match ? { category: match[0], confidence: match[1].some(w => s.includes(w)) ? "High" : "Medium" } : { category: "Shopping", confidence: "Low" };
+  return match ? { category: match[0], confidence: "High" } : { category: "Uncategorized", confidence: "Low" };
 }
 function App() {
-  const [transactions, setTransactions] = useState<Tx[]>(() => JSON.parse(localStorage.getItem("rupeewise-transactions") || "[]"));
+  const [transactions, setTransactions] = useState<Tx[]>(() => JSON.parse(localStorage.getItem("rupeewise-transactions") || "[]").map((tx: Tx) => tx.merchant.toLowerCase().includes("indian railways") ? { ...tx, category: "Transport", confidence: "High" } : tx));
   const [rules, setRules] = useState<Rule[]>(() => JSON.parse(localStorage.getItem("rupeewise-rules") || JSON.stringify(baseRules)));
   const [tab, setTab] = useState<"overview" | "training">("overview");
   const [filter, setFilter] = useState("All categories");
