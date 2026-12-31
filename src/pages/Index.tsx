@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import AIHelper from "@/components/AIHelper";
 import { Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, Check, ChevronDown, CircleHelp, Clock3, Coffee, Film, Home, LayoutDashboard, Menu, Plus, Search, Settings2, ShoppingBag, Sparkles, TrainFront, Utensils, Wallet, X } from "lucide-react";
 
 type Category = "Food" | "Transport" | "Shopping" | "Bills" | "Entertainment" | "Uncategorized";
@@ -43,8 +44,10 @@ function App() {
   const [bulk, setBulk] = useState(false);
   const [merchant, setMerchant] = useState(""); const [amount, setAmount] = useState(""); const [bulkText, setBulkText] = useState("");
   const [notice, setNotice] = useState("");
+  const [budget, setBudget] = useState<number>(() => Number(localStorage.getItem("rupeewise-budget") || 0));
   useEffect(() => { localStorage.setItem("rupeewise-transactions", JSON.stringify(transactions)); }, [transactions]);
   useEffect(() => { localStorage.setItem("rupeewise-rules", JSON.stringify(rules)); }, [rules]);
+  useEffect(() => { localStorage.setItem("rupeewise-budget", String(budget)); }, [budget]);
   const total = transactions.reduce((sum, t) => sum + t.amount, 0);
   const counts = categories.map(category => ({ category, amount: transactions.filter(t => t.category === category).reduce((s, t) => s + t.amount, 0), count: transactions.filter(t => t.category === category).length }));
   const top = [...counts].sort((a, b) => b.amount - a.amount)[0];
@@ -55,6 +58,7 @@ function App() {
   const correct = (tx: Tx, category: Category) => { if (tx.category === category) return; const cleaned = tx.merchant.toLowerCase().replace(/[^a-z0-9 ]/g, " ").trim(); const keyword = cleaned.split(/\s+/).filter(w => w.length > 2 && !/^\d+$/.test(w)).slice(0, 3).join(" "); setRules(prev => [{ keyword, category, learned: true }, ...prev.filter(r => r.keyword !== keyword)]); setTransactions(prev => prev.map(t => t.id === tx.id ? { ...t, category, confidence: "High", accepted: false } : t)); setNotice(`Learned “${keyword}” → ${category}`); setTimeout(() => setNotice(""), 3000); };
   const loadSample = () => { const now = Date.now(); setTransactions(sample.map(([merchant, amount, category, time], i) => ({ id: `${now}-${i}`, merchant, amount, category, time, confidence: "High", accepted: true, source: "Sample UPI" }))); setNotice("12 sample transactions loaded"); setTimeout(() => setNotice(""), 2400); };
   return <div className="min-h-screen bg-[#f7f8f6] text-[#1d302f]">
+    <AIHelper transactions={transactions} rules={rules} accuracy={accuracy} budget={budget} setTransactions={setTransactions} setRules={setRules} setBudget={setBudget} categorize={categorize} />
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-[238px] flex-col border-r border-[#e7eae5] bg-white px-5 py-7 lg:flex">
       <div className="mb-11 flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-[14px] bg-[#e9f3f0] text-[#23665d]"><span className="text-[23px] font-extrabold">₹</span><span className="absolute ml-[17px] mt-[-18px] h-2 w-2 rounded-full bg-[#e58a26]" /></div><div><div className="text-[18px] font-extrabold tracking-[-.5px]">rupee<span className="text-[#e58a26]">wise</span></div><div className="text-[10px] font-semibold tracking-[1.7px] text-[#8a9995]">YOUR MONEY, CLEARER</div></div></div>
       <div className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[1.5px] text-[#a2aca8]">Workspace</div>
