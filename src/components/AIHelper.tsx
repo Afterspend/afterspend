@@ -1,14 +1,17 @@
 import { useState } from "react";
 import { Bot, ChevronDown, CornerDownLeft, RotateCcw, Send, Sparkles, X } from "lucide-react";
+import { formatRegionAmount, getRegion, type RegionId } from "@/lib/regions";
 
 type Category = "Food" | "Transport" | "Shopping" | "Bills" | "Entertainment" | "Uncategorized";
 type Tx = { id: string; merchant: string; amount: number; time: string; category: Category; confidence: "High" | "Medium" | "Low"; accepted: boolean; source: string };
 type Rule = { keyword: string; category: Category; learned: boolean };
 type Message = { role: "user" | "assistant"; text: string; action?: string; undo?: () => void; undone?: boolean };
 const quickAsks = ["Where did most of my money go?", "How accurate is my AI right now?", "Recalculate my daily budget", "How do I train a new rule?"];
-const money = (n: number) => `₹${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(n)}`;
+const sensitiveCredentialPattern = /\b(?:password|upi\s+pin|atm\s+pin|cvv|pin|otp)\b/i;
+const maskLongNumbers = (value: string) => value.replace(/(?<!\d)(?:\d[ -]?){12,16}(?!\d)/g, "XXXX-XXXX");
 
-export default function AIHelper({ transactions, rules, accuracy, budget, setTransactions, setRules, setBudget, categorize }: { transactions: Tx[]; rules: Rule[]; accuracy: number; budget: number; setTransactions: (v: Tx[] | ((p: Tx[]) => Tx[])) => void; setRules: (v: Rule[] | ((p: Rule[]) => Rule[])) => void; setBudget: (v: number) => void; categorize: (name: string, rules: Rule[]) => { category: Category; confidence: Tx["confidence"] } }) {
+export default function AIHelper({ transactions, rules, accuracy, budget, regionId, setTransactions, setRules, setBudget, categorize }: { transactions: Tx[]; rules: Rule[]; accuracy: number; budget: number; regionId: RegionId; setTransactions: (v: Tx[] | ((p: Tx[]) => Tx[])) => void; setRules: (v: Rule[] | ((p: Rule[]) => Rule[])) => void; setBudget: (v: number) => void; categorize: (name: string, rules: Rule[]) => { category: Category; confidence: Tx["confidence"] } }) {
+  const money = (n: number) => formatRegionAmount(n, getRegion(regionId));
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([{ role: "assistant", text: "Hi, I’m your RupeeWise AI Helper. Ask me about your spending, your sorting rules, or ask me to make a change." }]);
@@ -18,11 +21,13 @@ export default function AIHelper({ transactions, rules, accuracy, budget, setTra
   const appendAssistant = (text: string, action?: string, undo?: () => void) => setMessages(prev => [...prev, { role: "assistant", text, action, undo }]);
   const answer = (raw: string) => {
     const q = raw.toLowerCase();
+    if (sensitiveCredentialPattern.test(raw)) return "Blocked a line that looked like a password, PIN, or OTP—never enter sensitive credentials.";
     const category = ["Food", "Transport", "Shopping", "Bills", "Entertainment", "Uncategorized"].find(c => q.includes(c.toLowerCase())) as Category | undefined;
     if (/add\s+(?:₹\s*)?[\d,]+/i.test(raw)) {
       const match = raw.match(/add\s+(?:₹\s*)?([\d,]+(?:\.\d{1,2})?)\s+(?:for\s+)?(.+)/i);
       if (!match) return "Try: “Add 320 for Swiggy dinner”.";
-      const amount = Number(match[1].replace(/,/g, "")); const merchant = match[2].trim().replace(/[.!?]+$/, "");
+      const amount = Number(match[1].replace(/,/g, "")); const merchant = maskLongNumbers(match[2].trim().replace(/[.!?]+$/, ""));
+      if (/\d{12,16}/.test(match[1].replace(/,/g, ""))) return "Blocked a line that looked like a password, PIN, or OTP—never enter sensitive credentials.";
       const predicted = categorize(merchant, rules); const tx: Tx = { id: `ai-${Date.now()}`, merchant, amount, time: "Just now", ...predicted, accepted: true, source: "AI Helper" };
       const before = transactions; setTransactions(prev => [tx, ...prev]);
       appendAssistant(`${merchant} was added for ${money(amount)} and categorized as ${predicted.category}.`, `Added ${money(amount)} · ${predicted.category}`, () => setTransactions(before)); return null;
